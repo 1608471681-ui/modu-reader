@@ -1,0 +1,144 @@
+workflows:
+  ios-unsigned:
+    name: 墨读 iOS 未签名 IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+
+    environment:
+      node: 20.11.0
+      xcode: latest
+      vars:
+        API_BASE: "https://modu.42.121.17.239.sslip.io"
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
+
+    scripts:
+      - name: 显示工具链
+        script: |
+          set -e
+          node -v
+          npm -v
+          xcodebuild -version
+          pod --version || echo "pod 未安装"
+
+      - name: 安装 npm 依赖
+        script: |
+          set -e
+          cd mobile
+          npm install --no-audit --no-fund
+
+      - name: 构建 web 资源
+        script: |
+          set -e
+          cd mobile
+          API_BASE="$API_BASE" npm run build:web
+
+      - name: 生成 iOS 工程
+        script: |
+          set -e
+          cd mobile
+          npx cap add ios
+          npx cap sync ios
+
+      - name: 注入 App 图标
+        script: |
+          set -e
+          DIR=mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$DIR"
+          cp mobile/resources/AppIcon.appiconset/icon-1024@1x.png "$DIR/AppIcon-512@2x.png"
+          cat > "$DIR/Contents.json" <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon-512@2x.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": { "author": "xcode", "version": 1 }
+          }
+          JSON
+          ls -la "$DIR"
+
+      - name: 修改 Info.plist
+        script: |
+          set -e
+          cd mobile/ios/App/App
+          PLIST=Info.plist
+          PB=/usr/libexec/PlistBuddy
+
+          $PB -c "Delete :NSAppTransportSecurity" $PLIST 2>/dev/null || true
+          $PB -c "Add :NSAppTransportSecurity dict" $PLIST
+          $PB -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" $PLIST
+          $PB -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" $PLIST
+
+          $PB -c "Delete :UIRequiresFullScreen" $PLIST 2>/dev/null || true
+          $PB -c "Add :UIRequiresFullScreen bool true" $PLIST
+
+          $PB -c "Delete :UISupportedInterfaceOrientations" $PLIST 2>/dev/null || true
+          $PB -c "Add :UISupportedInterfaceOrientations array" $PLIST
+          $PB -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait" $PLIST
+
+          $PB -c "Delete :CFBundleDisplayName" $PLIST 2>/dev/null || true
+          $PB -c "Add :CFBundleDisplayName string 墨读" $PLIST
+
+          echo "----- Info.plist -----"
+          cat $PLIST
+
+      - name: Pod install
+        script: |
+          set -e
+          cd mobile/ios/App
+          pod install --repo-update 2>&1 | tail -20
+
+      - name: 查看 scheme
+        script: |
+          cd mobile/ios/App
+          xcodebuild -list -workspace App.xcworkspace
+
+      - name: 编译未签名 archive
+        script: |
+          set -e
+          cd mobile/ios/App
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/App.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" \
+            ENABLE_BITCODE=NO \
+            archive
+
+      - name: 打包 IPA
+        script: |
+          set -e
+          cd "$CM_BUILD_DIR"
+          ls -la App.xcarchive/Products/Applications/
+          rm -rf Payload && mkdir -p Payload
+          cp -R App.xcarchive/Products/Applications/App.app Payload/
+          zip -r ModuReader-unsigned.ipa Payload
+          ls -lh ModuReader-unsigned.ipa
+          shasum -a 256 ModuReader-unsigned.ipa
+
+    artifacts:
+      - $CM_BUILD_DIR/ModuReader-unsigned.ipa
+
+    publishing:
+      email:
+        recipients:
+          - 1608471681-ui@users.noreply.github.com
+        notify:
+          success: true
+          failure: true
