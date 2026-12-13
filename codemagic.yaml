@@ -9,7 +9,6 @@ workflows:
       xcode: latest
       vars:
         API_BASE: "https://modu.42.121.17.239.sslip.io"
-        # Xcode 27 最低支持 iOS 15.0，Capacitor 6 也满足
         IOS_DEPLOY_TARGET: "15.0"
 
     triggering:
@@ -58,7 +57,6 @@ workflows:
           cp mobile/resources/AppIcon.appiconset/icon-1024@1x.png "$DIR/AppIcon-512@2x.png"
           echo "eyJpbWFnZXMiOlt7ImZpbGVuYW1lIjoiQXBwSWNvbi01MTJAMngucG5nIiwiaWRpb20iOiJ1bml2ZXJzYWwiLCJwbGF0Zm9ybSI6ImlvcyIsInNpemUiOiIxMDI0eDEwMjQifV0sImluZm8iOnsiYXV0aG9yIjoieGNvZGUiLCJ2ZXJzaW9uIjoxfX0=" | base64 -d > "$DIR/Contents.json"
           cat "$DIR/Contents.json"
-          ls -la "$DIR"
 
       - name: 修改 Info.plist
         script: |
@@ -82,28 +80,21 @@ workflows:
           $PB -c "Delete :CFBundleDisplayName" $PLIST 2>/dev/null || true
           $PB -c "Add :CFBundleDisplayName string 墨读" $PLIST
 
-          echo "----- Info.plist -----"
-          cat $PLIST
-
-      - name: 修正 Podfile 部署目标
+      # ★ 用 python 重写 Podfile：CocoaPods 1.17 不允许重复的 post_install
+      - name: 重写 Podfile
         script: |
           set -e
           cd mobile/ios/App
 
-          if grep -q "^platform :ios" Podfile; then
-            sed -i '' "s/^platform :ios.*/platform :ios, '${IOS_DEPLOY_TARGET}'/" Podfile
-          else
-            printf "platform :ios, '%s'\n" "$IOS_DEPLOY_TARGET" > /tmp/pf.new
-            cat Podfile >> /tmp/pf.new
-            mv /tmp/pf.new Podfile
-          fi
+          echo "aW1wb3J0IHJlCgpwYXRoID0gJ1BvZGZpbGUnCnMgPSBvcGVuKHBhdGgsIGVuY29kaW5nPSd1dGYtOCcpLnJlYWQoKQoKbmV3X2Jsb2NrID0gKAogICAgJ3Bvc3RfaW5zdGFsbCBkbyB8aW5zdGFsbGVyfCcgKyBjaHIoMTApICsKICAgICcgIGluc3RhbGxlci5wb2RzX3Byb2plY3QudGFyZ2V0cy5lYWNoIGRvIHx0YXJnZXR8JyArIGNocigxMCkgKwogICAgJyAgICB0YXJnZXQuYnVpbGRfY29uZmlndXJhdGlvbnMuZWFjaCBkbyB8Y29uZmlnfCcgKyBjaHIoMTApICsKICAgICIgICAgICBjb25maWcuYnVpbGRfc2V0dGluZ3NbJ0lQSE9ORU9TX0RFUExPWU1FTlRfVEFSR0VUJ10gPSAnMTUuMCciICsgY2hyKDEwKSArCiAgICAiICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydFTkFCTEVfQklUQ09ERSddID0gJ05PJyIgKyBjaHIoMTApICsKICAgICIgICAgICBjb25maWcuYnVpbGRfc2V0dGluZ3NbJ0VOQUJMRV9VU0VSX1NDUklQVF9TQU5EQk9YSU5HJ10gPSAnTk8nIiArIGNocigxMCkgKwogICAgJyAgICBlbmQnICsgY2hyKDEwKSArCiAgICAnICBlbmQnICsgY2hyKDEwKSArCiAgICAnZW5kJyArIGNocigxMCkKKQoKIyDliKDmjonmiYDmnInlt7LmnInnmoQgcG9zdF9pbnN0YWxsIOWdl++8iENhcGFjaXRvciDkvJroh6rluKbkuIDkuKrvvIkKc3RyaXBwZWQsIG4gPSByZS5zdWJuKHIncG9zdF9pbnN0YWxsIGRvIFx8aW5zdGFsbGVyXHxbXHNcU10qP1xuZW5kWyBcdF0qXG4nLCAnJywgcykKcHJpbnQoJ3JlbW92ZWQgcG9zdF9pbnN0YWxsIGJsb2NrczonLCBuKQoKcyA9IHN0cmlwcGVkLnJzdHJpcCgpICsgY2hyKDEwKSArIGNocigxMCkgKyBuZXdfYmxvY2sKb3BlbihwYXRoLCAndycsIGVuY29kaW5nPSd1dGYtOCcpLndyaXRlKHMpCnByaW50KCctLS0gZmluYWwgUG9kZmlsZSAtLS0nKQpwcmludChzKQo=" | base64 -d > /tmp/fix_podfile.py
 
-          echo "Cgpwb3N0X2luc3RhbGwgZG8gfGluc3RhbGxlcnwKICBpbnN0YWxsZXIucG9kc19wcm9qZWN0LnRhcmdldHMuZWFjaCBkbyB8dGFyZ2V0fAogICAgdGFyZ2V0LmJ1aWxkX2NvbmZpZ3VyYXRpb25zLmVhY2ggZG8gfGNvbmZpZ3wKICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCddID0gJzE1LjAnCiAgICAgIGNvbmZpZy5idWlsZF9zZXR0aW5nc1snRU5BQkxFX0JJVENPREUnXSA9ICdOTycKICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydFTkFCTEVfVVNFUl9TQ1JJUFRfU0FOREJPWElORyddID0gJ05PJwogICAgZW5kCiAgZW5kCmVuZAo=" | base64 -d >> Podfile
+          python3 /tmp/fix_podfile.py
 
-          echo "----- 修改后的 Podfile -----"
-          cat Podfile
+          echo "=== 确认只有一个 post_install ==="
+          COUNT=$(grep -c "^post_install" Podfile || true)
+          echo "post_install 出现次数: $COUNT"
+          test "$COUNT" = "1" || { echo "!! post_install 数量不对"; exit 1; }
 
-      # ★ 关键：不用管道，失败立即中断，并把真实原因打出来
       - name: Pod install
         script: |
           set -eo pipefail
@@ -114,21 +105,17 @@ workflows:
           echo "=== pod 版本 ==="
           pod --version
 
-          echo "=== repo update ==="
-          pod repo update || echo "(repo update 忽略失败，继续)"
-
           echo "=== pod install ==="
           pod install --verbose
 
           echo "=== 检查产物 ==="
           test -d Pods || { echo "!! Pods 目录不存在"; exit 1; }
           test -f "Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig" \
-            || { echo "!! Pods-App.release.xcconfig 缺失"; ls -R "Pods/Target Support Files" || true; exit 1; }
+            || { echo "!! Pods-App.release.xcconfig 缺失"; ls -R "Pods/Target Support Files" 2>/dev/null || true; exit 1; }
           test -d App.xcworkspace || { echo "!! App.xcworkspace 不存在"; exit 1; }
 
           echo "=== 全部就绪 ==="
           ls -la App.xcworkspace
-          ls -la "Pods/Target Support Files/Pods-App/" | head -10
 
       - name: 查看 scheme
         script: |
