@@ -2,16 +2,16 @@
   "appId": "com.modu.reader",
   "appName": "墨读",
   "webDir": "www",
-  "bundledWebRuntime": false,
   "ios": {
     "contentInset": "always",
-    "backgroundColor": "#f5f1e8",
-    "limitsNavigationsToAppBoundDomains": false
+    "backgroundColor": "#f5f1e8"
   },
   "server": {
     "iosScheme": "capacitor",
     "androidScheme": "https",
-    "allowNavigation": ["*"]
+    "allowNavigation": [
+      "*"
+    ]
   },
   "plugins": {
     "SplashScreen": {
