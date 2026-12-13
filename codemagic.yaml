@@ -9,7 +9,8 @@ workflows:
       xcode: latest
       vars:
         API_BASE: "https://modu.42.121.17.239.sslip.io"
-        IOS_DEPLOY_TARGET: "14.0"
+        # Xcode 27 最低支持 iOS 15.0，Capacitor 6 也满足
+        IOS_DEPLOY_TARGET: "15.0"
 
     triggering:
       events:
@@ -97,28 +98,48 @@ workflows:
             mv /tmp/pf.new Podfile
           fi
 
-          echo "Cgpwb3N0X2luc3RhbGwgZG8gfGluc3RhbGxlcnwKICBpbnN0YWxsZXIucG9kc19wcm9qZWN0LnRhcmdldHMuZWFjaCBkbyB8dGFyZ2V0fAogICAgdGFyZ2V0LmJ1aWxkX2NvbmZpZ3VyYXRpb25zLmVhY2ggZG8gfGNvbmZpZ3wKICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCddID0gJzE0LjAnCiAgICAgIGNvbmZpZy5idWlsZF9zZXR0aW5nc1snRU5BQkxFX0JJVENPREUnXSA9ICdOTycKICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydFTkFCTEVfVVNFUl9TQ1JJUFRfU0FOREJPWElORyddID0gJ05PJwogICAgZW5kCiAgZW5kCmVuZAo=" | base64 -d >> Podfile
+          echo "Cgpwb3N0X2luc3RhbGwgZG8gfGluc3RhbGxlcnwKICBpbnN0YWxsZXIucG9kc19wcm9qZWN0LnRhcmdldHMuZWFjaCBkbyB8dGFyZ2V0fAogICAgdGFyZ2V0LmJ1aWxkX2NvbmZpZ3VyYXRpb25zLmVhY2ggZG8gfGNvbmZpZ3wKICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCddID0gJzE1LjAnCiAgICAgIGNvbmZpZy5idWlsZF9zZXR0aW5nc1snRU5BQkxFX0JJVENPREUnXSA9ICdOTycKICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydFTkFCTEVfVVNFUl9TQ1JJUFRfU0FOREJPWElORyddID0gJ05PJwogICAgZW5kCiAgZW5kCmVuZAo=" | base64 -d >> Podfile
 
           echo "----- 修改后的 Podfile -----"
           cat Podfile
 
+      # ★ 关键：不用管道，失败立即中断，并把真实原因打出来
       - name: Pod install
         script: |
-          set -e
+          set -eo pipefail
           cd mobile/ios/App
+
           rm -rf Pods Podfile.lock
-          pod install --repo-update 2>&1 | tail -30
+
+          echo "=== pod 版本 ==="
+          pod --version
+
+          echo "=== repo update ==="
+          pod repo update || echo "(repo update 忽略失败，继续)"
+
+          echo "=== pod install ==="
+          pod install --verbose
+
+          echo "=== 检查产物 ==="
+          test -d Pods || { echo "!! Pods 目录不存在"; exit 1; }
+          test -f "Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig" \
+            || { echo "!! Pods-App.release.xcconfig 缺失"; ls -R "Pods/Target Support Files" || true; exit 1; }
+          test -d App.xcworkspace || { echo "!! App.xcworkspace 不存在"; exit 1; }
+
+          echo "=== 全部就绪 ==="
+          ls -la App.xcworkspace
+          ls -la "Pods/Target Support Files/Pods-App/" | head -10
 
       - name: 查看 scheme
         script: |
+          set -e
           cd mobile/ios/App
           xcodebuild -list -workspace App.xcworkspace
 
       - name: 编译未签名 archive
         script: |
-          set -e
+          set -eo pipefail
           cd mobile/ios/App
-          set -o pipefail
           xcodebuild \
             -workspace App.xcworkspace \
             -scheme App \
@@ -134,15 +155,15 @@ workflows:
             ENABLE_USER_SCRIPT_SANDBOXING=NO \
             IPHONEOS_DEPLOYMENT_TARGET="${IOS_DEPLOY_TARGET}" \
             ONLY_ACTIVE_ARCH=NO \
-            archive 2>&1 | tee "$CM_BUILD_DIR/xcodebuild.log" | tail -80
+            archive 2>&1 | tee "$CM_BUILD_DIR/xcodebuild.log"
 
       - name: 打包 IPA
         script: |
           set -e
           cd "$CM_BUILD_DIR"
           if [ ! -d App.xcarchive ]; then
-            echo "!!! archive 没生成，下面是关键错误："
-            grep -iE "error:|The following build commands failed|deployment target" "$CM_BUILD_DIR/xcodebuild.log" | head -40 || true
+            echo "!!! archive 没生成"
+            grep -iE "error:|deployment target|Unable to open" "$CM_BUILD_DIR/xcodebuild.log" | head -40 || true
             exit 1
           fi
           ls -la App.xcarchive/Products/Applications/
