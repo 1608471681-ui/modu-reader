@@ -1,0 +1,27 @@
+name: runner-check
+
+# 临时诊断用：确认这个账号/仓库能不能拿到 runner
+# Linux 能跑 → 是 macOS runner 的限制
+# Linux 也不能跑 → 是账户级的 Actions 限制
+
+on:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: hello
+        run: |
+          echo "ubuntu runner ok"
+          uname -a
+          echo "github actor: ${{ github.actor }}"
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - name: hello
+        run: |
+          echo "macos runner ok"
+          sw_vers
+          xcodebuild -version
