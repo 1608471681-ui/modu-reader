@@ -9,6 +9,7 @@ workflows:
       xcode: latest
       vars:
         API_BASE: "https://modu.42.121.17.239.sslip.io"
+        IOS_DEPLOY_TARGET: "14.0"
 
     triggering:
       events:
@@ -45,6 +46,8 @@ workflows:
           cd mobile
           npx cap add ios
           npx cap sync ios
+          echo "--- 原始 Podfile ---"
+          cat ios/App/Podfile
 
       - name: 注入 App 图标
         script: |
@@ -52,19 +55,8 @@ workflows:
           DIR=mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset
           mkdir -p "$DIR"
           cp mobile/resources/AppIcon.appiconset/icon-1024@1x.png "$DIR/AppIcon-512@2x.png"
-          cat > "$DIR/Contents.json" <<'JSON'
-          {
-            "images": [
-              {
-                "filename": "AppIcon-512@2x.png",
-                "idiom": "universal",
-                "platform": "ios",
-                "size": "1024x1024"
-              }
-            ],
-            "info": { "author": "xcode", "version": 1 }
-          }
-          JSON
+          echo "eyJpbWFnZXMiOlt7ImZpbGVuYW1lIjoiQXBwSWNvbi01MTJAMngucG5nIiwiaWRpb20iOiJ1bml2ZXJzYWwiLCJwbGF0Zm9ybSI6ImlvcyIsInNpemUiOiIxMDI0eDEwMjQifV0sImluZm8iOnsiYXV0aG9yIjoieGNvZGUiLCJ2ZXJzaW9uIjoxfX0=" | base64 -d > "$DIR/Contents.json"
+          cat "$DIR/Contents.json"
           ls -la "$DIR"
 
       - name: 修改 Info.plist
@@ -92,11 +84,30 @@ workflows:
           echo "----- Info.plist -----"
           cat $PLIST
 
+      - name: 修正 Podfile 部署目标
+        script: |
+          set -e
+          cd mobile/ios/App
+
+          if grep -q "^platform :ios" Podfile; then
+            sed -i '' "s/^platform :ios.*/platform :ios, '${IOS_DEPLOY_TARGET}'/" Podfile
+          else
+            printf "platform :ios, '%s'\n" "$IOS_DEPLOY_TARGET" > /tmp/pf.new
+            cat Podfile >> /tmp/pf.new
+            mv /tmp/pf.new Podfile
+          fi
+
+          echo "Cgpwb3N0X2luc3RhbGwgZG8gfGluc3RhbGxlcnwKICBpbnN0YWxsZXIucG9kc19wcm9qZWN0LnRhcmdldHMuZWFjaCBkbyB8dGFyZ2V0fAogICAgdGFyZ2V0LmJ1aWxkX2NvbmZpZ3VyYXRpb25zLmVhY2ggZG8gfGNvbmZpZ3wKICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCddID0gJzE0LjAnCiAgICAgIGNvbmZpZy5idWlsZF9zZXR0aW5nc1snRU5BQkxFX0JJVENPREUnXSA9ICdOTycKICAgICAgY29uZmlnLmJ1aWxkX3NldHRpbmdzWydFTkFCTEVfVVNFUl9TQ1JJUFRfU0FOREJPWElORyddID0gJ05PJwogICAgZW5kCiAgZW5kCmVuZAo=" | base64 -d >> Podfile
+
+          echo "----- 修改后的 Podfile -----"
+          cat Podfile
+
       - name: Pod install
         script: |
           set -e
           cd mobile/ios/App
-          pod install --repo-update 2>&1 | tail -20
+          rm -rf Pods Podfile.lock
+          pod install --repo-update 2>&1 | tail -30
 
       - name: 查看 scheme
         script: |
@@ -107,6 +118,7 @@ workflows:
         script: |
           set -e
           cd mobile/ios/App
+          set -o pipefail
           xcodebuild \
             -workspace App.xcworkspace \
             -scheme App \
@@ -119,12 +131,20 @@ workflows:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_ENTITLEMENTS="" \
             ENABLE_BITCODE=NO \
-            archive
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
+            IPHONEOS_DEPLOYMENT_TARGET="${IOS_DEPLOY_TARGET}" \
+            ONLY_ACTIVE_ARCH=NO \
+            archive 2>&1 | tee "$CM_BUILD_DIR/xcodebuild.log" | tail -80
 
       - name: 打包 IPA
         script: |
           set -e
           cd "$CM_BUILD_DIR"
+          if [ ! -d App.xcarchive ]; then
+            echo "!!! archive 没生成，下面是关键错误："
+            grep -iE "error:|The following build commands failed|deployment target" "$CM_BUILD_DIR/xcodebuild.log" | head -40 || true
+            exit 1
+          fi
           ls -la App.xcarchive/Products/Applications/
           rm -rf Payload && mkdir -p Payload
           cp -R App.xcarchive/Products/Applications/App.app Payload/
@@ -134,6 +154,7 @@ workflows:
 
     artifacts:
       - $CM_BUILD_DIR/ModuReader-unsigned.ipa
+      - $CM_BUILD_DIR/xcodebuild.log
 
     publishing:
       email:
