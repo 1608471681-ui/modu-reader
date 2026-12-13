@@ -1,0 +1,155 @@
+name: build-ios-ipa
+
+# 在 GitHub 的 macOS runner 上编译出未签名 IPA。
+# 下载后用安河签 / eSign 等自签工具签名即可安装到 iPhone。
+# 不需要本地有 Mac。
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          node -v
+          pod --version || echo "pod missing"
+
+      - name: Install deps
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+
+      - name: Build web assets
+        working-directory: mobile
+        env:
+          API_BASE: ${{ vars.API_BASE || 'https://modu.42.121.17.239.sslip.io' }}
+        run: npm run build:web
+
+      - name: Add iOS platform
+        working-directory: mobile
+        run: |
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Inject app icon (1024 single-size)
+        working-directory: mobile
+        run: |
+          DIR=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$DIR"
+          cp resources/AppIcon.appiconset/icon-1024@1x.png "$DIR/AppIcon-512@2x.png"
+          cat > "$DIR/Contents.json" <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon-512@2x.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": { "author": "xcode", "version": 1 }
+          }
+          JSON
+          ls -la "$DIR"
+
+      - name: Patch Info.plist
+        working-directory: mobile/ios/App/App
+        run: |
+          PLIST=Info.plist
+          PB=/usr/libexec/PlistBuddy
+
+          $PB -c "Delete :NSAppTransportSecurity" $PLIST 2>/dev/null || true
+          $PB -c "Add :NSAppTransportSecurity dict" $PLIST
+          $PB -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" $PLIST
+          $PB -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" $PLIST
+
+          $PB -c "Delete :UIRequiresFullScreen" $PLIST 2>/dev/null || true
+          $PB -c "Add :UIRequiresFullScreen bool true" $PLIST
+
+          $PB -c "Delete :UISupportedInterfaceOrientations" $PLIST 2>/dev/null || true
+          $PB -c "Add :UISupportedInterfaceOrientations array" $PLIST
+          $PB -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait" $PLIST
+
+          $PB -c "Delete :CFBundleDisplayName" $PLIST 2>/dev/null || true
+          $PB -c "Add :CFBundleDisplayName string 墨读" $PLIST
+
+          $PB -c "Add :NSPhotoLibraryUsageDescription string 用于保存书籍封面" $PLIST 2>/dev/null || true
+
+          echo "----- Info.plist -----"
+          cat $PLIST
+
+      - name: Pod install
+        working-directory: mobile/ios/App
+        run: |
+          pod install --repo-update 2>&1 | tail -20
+
+      - name: Show scheme
+        working-directory: mobile/ios/App
+        run: xcodebuild -list -workspace App.xcworkspace
+
+      - name: Build unsigned archive
+        working-directory: mobile/ios/App
+        run: |
+          set -x
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/App.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" \
+            ENABLE_BITCODE=NO \
+            archive
+
+      - name: Verify archive
+        working-directory: mobile/ios/App
+        run: |
+          ls -la build/App.xcarchive/Products/Applications/
+          du -sh build/App.xcarchive/Products/Applications/App.app
+
+      - name: Package unsigned IPA
+        working-directory: mobile/ios/App
+        run: |
+          APP="build/App.xcarchive/Products/Applications/App.app"
+          rm -rf Payload && mkdir -p Payload
+          cp -R "$APP" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload "ModuReader-unsigned.ipa"
+          ls -lh *.ipa
+          shasum -a 256 *.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModuReader-unsigned-ipa
+          path: mobile/ios/App/ModuReader-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-debug
+          path: |
+            mobile/ios/App/build
+          retention-days: 7

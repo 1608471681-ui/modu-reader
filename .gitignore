@@ -1,0 +1,36 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+server/novel.db
+server/*.db
+
+# Node
+node_modules/
+mobile/www/
+mobile/ios/
+mobile/android/
+package-lock.json
+
+# 桌面程序运行时数据（Edge 的浏览器 profile，不能进版本库）
+desktop/data/
+desktop/debug*.log
+
+# 构建产物
+*.ipa
+*.xcarchive
+*.tar.gz
+*.zip
+
+# 开发临时
+shots/
+_export/
+_t/
+.edge-*/
+*.log
+
+# 环境变量（含密钥，绝对不能提交）
+.env
+*.env
+!*.env.example

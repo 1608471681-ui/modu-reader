@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>墨读 · 小说阅读器</title>
+
+<!-- PWA -->
+<link rel="manifest" href="/reader/manifest.webmanifest" />
+<meta name="theme-color" content="#2b211c" />
+
+<!-- iOS 全屏 / 状态栏 / 图标 -->
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="墨读" />
+<meta name="format-detection" content="telephone=no" />
+<link rel="apple-touch-icon" href="/reader/icons/icon-180.png" />
+<link rel="apple-touch-startup-image" href="/reader/icons/splash.png" />
+
+<link rel="stylesheet" href="/reader/style.css" />
+</head>
+<body>
+
+<!-- ══════════════ 书城 ══════════════ -->
+<section id="view-store" class="view active">
+  <header class="topbar">
+    <div class="brand">墨读</div>
+    <div class="search"><input id="searchInput" placeholder="搜书名 / 作者" /></div>
+    <button class="icon-btn gear" onclick="openServer()">⚙</button>
+  </header>
+  <div class="store-body">
+    <div class="banner-row" id="bannerRow"></div>
+    <div class="cat-row" id="catRow"></div>
+    <h3 class="sec-title">热榜</h3>
+    <div class="rank-list" id="rankList"></div>
+    <h3 class="sec-title">新书</h3>
+    <div class="grid" id="newGrid"></div>
+  </div>
+</section>
+
+<!-- ══════════════ 书籍详情 ══════════════ -->
+<section id="view-book" class="view">
+  <header class="topbar">
+    <button class="icon-btn" onclick="go('view-store')">‹</button>
+    <div class="brand-sm">详情</div>
+    <div></div>
+  </header>
+  <div class="book-body" id="bookBody"></div>
+</section>
+
+<!-- ══════════════ 阅读器 ══════════════ -->
+<section id="view-reader" class="view">
+  <canvas id="readerCanvas"></canvas>
+
+  <div id="readerHud" class="hud">
+    <div class="hud-top">
+      <button class="icon-btn" onclick="closeReader()">‹</button>
+      <span id="hudTitle" class="hud-title"></span>
+      <button class="icon-btn" onclick="toggleAI()">AI</button>
+    </div>
+    <div class="hud-bottom">
+      <input id="progressSlider" class="slider" type="range" min="0" max="1000" value="0" />
+      <div class="hud-actions">
+        <button onclick="openToc()">目录</button>
+        <button onclick="openSettings()">字号</button>
+        <button onclick="cycleTheme()">背景</button>
+        <button onclick="cycleTurnMode()">翻页</button>
+        <button onclick="bookmark()">书签</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 面板 -->
+  <div id="aiPanel" class="ai-panel">
+    <div class="ai-head">
+      <span>AI 共读</span>
+      <select id="aiPersona">
+        <option value="novel-writer">续写正文</option>
+        <option value="roleplay">和角色对话</option>
+        <option value="critic">剧情解读</option>
+        <option value="rewrite">改写润色</option>
+        <option value="nsfw">成人向创作</option>
+      </select>
+      <button class="icon-btn" onclick="toggleAI()">×</button>
+    </div>
+    <div id="aiOut" class="ai-out"></div>
+    <div class="ai-input">
+      <textarea id="aiInput" rows="2" placeholder="问点什么，或让它接着写……"></textarea>
+      <button id="aiSend" onclick="askAI()">发送</button>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 抽屉：目录 / 设置 ══════════════ -->
+<div id="sheet" class="sheet">
+  <div class="sheet-inner">
+    <div class="sheet-head"><span id="sheetTitle"></span><button class="icon-btn" onclick="closeSheet()">×</button></div>
+    <div id="sheetBody" class="sheet-body"></div>
+  </div>
+</div>
+
+<!-- App 构建时注入服务端地址；网页版留空走同源 -->
+<script>window.__API_BASE__ = "__API_BASE__";</script>
+<script src="/reader/reader.js"></script>
+</body>
+</html>

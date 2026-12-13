@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>墨读 · 后台</title>
+<link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+
+<!-- 登录 -->
+<div id="login">
+  <form class="login-box" onsubmit="doLogin(event)">
+    <h1>墨读</h1>
+    <div class="sub">CONTROL PANEL</div>
+    <input id="u" placeholder="管理员账号" autocomplete="username" />
+    <input id="p" type="password" placeholder="密码" autocomplete="current-password" />
+    <button type="submit">登 录</button>
+    <div class="login-err" id="loginErr"></div>
+  </form>
+</div>
+
+<!-- 主框架 -->
+<div id="app">
+  <aside>
+    <div class="logo">墨读后台<small>MODU READER</small></div>
+    <nav>
+      <a href="#" class="on" data-page="dash">数据概览</a>
+      <a href="#" data-page="cards">卡密管理</a>
+      <a href="#" data-page="users">用户</a>
+      <a href="#" data-page="reads">阅读记录</a>
+      <a href="#" data-page="ai">AI 日志</a>
+    </nav>
+    <div class="foot">
+      <span id="who"></span><br />
+      <button onclick="logout()">退出登录</button>
+    </div>
+  </aside>
+
+  <main>
+    <!-- 概览 -->
+    <section class="page on" id="page-dash">
+      <h2>数据概览</h2>
+      <div class="page-sub">实时监控 · 刷新于 <span id="ts">-</span></div>
+      <div class="cards" id="statCards"></div>
+      <h2 style="font-size:15px;margin:8px 0 12px">近 7 天</h2>
+      <div class="chart" id="chart"></div>
+    </section>
+
+    <!-- 卡密 -->
+    <section class="page" id="page-cards">
+      <h2>卡密管理</h2>
+      <div class="page-sub">用户凭卡密解锁成人区（18+ 内容）</div>
+      <div class="toolbar">
+        <button class="btn" onclick="openGen()">＋ 批量生成</button>
+        <button class="btn ghost" onclick="exportCards()">导出未使用</button>
+        <input id="cardQ" placeholder="搜索卡密 / 备注" style="width:220px" oninput="loadCards()" />
+        <select id="cardStatus" onchange="loadCards()">
+          <option value="">全部状态</option>
+          <option value="active">未使用</option>
+          <option value="used">已用完</option>
+          <option value="disabled">已作废</option>
+        </select>
+        <span class="muted" id="cardTotal"></span>
+      </div>
+      <table>
+        <thead><tr>
+          <th>卡密</th><th>类型</th><th>时长</th><th>使用</th>
+          <th>状态</th><th>批次</th><th>备注</th><th>生成时间</th><th></th>
+        </tr></thead>
+        <tbody id="cardBody"></tbody>
+      </table>
+    </section>
+
+    <!-- 用户 -->
+    <section class="page" id="page-users">
+      <h2>用户</h2>
+      <div class="page-sub">手动给用户开/关成人区权限</div>
+      <div class="toolbar">
+        <input id="userQ" placeholder="搜索邮箱 / 昵称" style="width:240px" oninput="loadUsers()" />
+        <span class="muted" id="userTotal"></span>
+      </div>
+      <table>
+        <thead><tr>
+          <th>ID</th><th>邮箱</th><th>昵称</th><th>成人区</th>
+          <th>到期</th><th>阅读</th><th>AI</th><th>注册时间</th><th></th>
+        </tr></thead>
+        <tbody id="userBody"></tbody>
+      </table>
+    </section>
+
+    <!-- 阅读记录 -->
+    <section class="page" id="page-reads">
+      <h2>阅读记录</h2>
+      <div class="page-sub">最近 100 条进度上报</div>
+      <table>
+        <thead><tr><th>用户</th><th>书</th><th>章</th><th>进度</th><th>时间</th></tr></thead>
+        <tbody id="readBody"></tbody>
+      </table>
+    </section>
+
+    <!-- AI 日志 -->
+    <section class="page" id="page-ai">
+      <h2>AI 日志</h2>
+      <div class="page-sub">最近 100 次调用</div>
+      <table>
+        <thead><tr><th>用户</th><th>人格</th><th>提问字数</th><th>回答字数</th><th>耗时</th><th>时间</th></tr></thead>
+        <tbody id="aiBody"></tbody>
+      </table>
+    </section>
+  </main>
+</div>
+
+<!-- 生成卡密弹窗 -->
+<div id="modal">
+  <div class="modal-box">
+    <h3>批量生成卡密</h3>
+    <div class="field">
+      <label>数量（1-500）</label>
+      <input id="genCount" type="number" value="20" min="1" max="500" />
+    </div>
+    <div class="field">
+      <label>类型</label>
+      <select id="genKind">
+        <option value="trial">试用 3 天</option>
+        <option value="week">周卡 7 天</option>
+        <option value="month" selected>月卡 30 天</option>
+        <option value="quarter">季卡 90 天</option>
+        <option value="year">年卡 365 天</option>
+        <option value="forever">永久</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>每码可用次数</label>
+      <input id="genUses" type="number" value="1" min="1" max="100" />
+    </div>
+    <div class="field">
+      <label>前缀（可选，如 MD-）</label>
+      <input id="genPrefix" placeholder="留空即可" />
+    </div>
+    <div class="field">
+      <label>备注（可选）</label>
+      <input id="genNote" placeholder="例如：淘宝订单 #1234" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal()">取消</button>
+      <button class="btn" onclick="doGen()">生成</button>
+    </div>
+    <div id="genResult"></div>
+  </div>
+</div>
+
+<script src="/admin/admin.js"></script>
+</body>
+</html>
